@@ -31,7 +31,7 @@ def get_settings() -> Settings:
     if "@" not in user_agent:
         raise RuntimeError(
             "SEC_USER_AGENT is missing in .env. "
-            "The SEC requires a name and email, e.g. 'Hudson Chan hudson@example.com'."
+            "The SEC requires a name and email."
         )
 
     data_dir = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data")))

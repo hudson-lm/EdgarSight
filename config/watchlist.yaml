@@ -1,0 +1,14 @@
+tickers:
+  - AAPL
+  - MSFT
+  - NVDA
+  - GOOGL
+  - META
+  - AMZN
+  - TSLA
+
+forms:
+  - 10-K
+  - 10-Q
+
+start_year: 2021
