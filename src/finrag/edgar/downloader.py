@@ -13,6 +13,7 @@ from finrag.edgar.client import (
     ARCHIVE_URL,
     COMPANY_FACTS_URL,
     SUBMISSIONS_URL,
+    SUBMISSIONS_PAGE_URL,
     TICKERS_URL,
     EdgarClient,
 )
@@ -72,46 +73,71 @@ def load_ticker_map(client: EdgarClient) -> dict[str, Company]:
         companies[ticker] = Company(ticker, int(row["cik_str"]), row["title"])
     return companies
 
+def filing_blocks(
+    client: EdgarClient, submissions: dict[str, Any], start_year: int
+) -> list[dict[str, Any]]:
+    """Return every block of filings we need, newest first.
+
+    submissions.json only holds the most recent filings (about 1,000) in its
+    "recent" block. Companies that file a lot (many insider-trading forms, for
+    example) push their older 10-Ks and 10-Qs out of that block. Those are
+    listed in "files": extra pages we have to download separately.
+    """
+    blocks = [submissions["filings"]["recent"]]
+
+    for page in submissions["filings"].get("files", []):
+        last_year_in_page = int(page["filingTo"][:4])
+        if last_year_in_page < start_year:
+            continue  # this page only has filings older than we want
+        url = SUBMISSIONS_PAGE_URL.format(name=page["name"])
+        blocks.append(client.get_json(url))
+
+    return blocks
+
 
 def select_filings(
     company: Company,
-    submissions: dict[str, Any],
+    blocks: list[dict[str, Any]],
     forms: list[str],
     start_year: int,
 ) -> list[FilingRef]:
-    """Pick the filings we want from the 'recent' block of the submissions JSON.
+    """Pick the filings we want from one or more blocks of the submissions data.
 
-    The SEC stores this block as parallel arrays: recent["form"][i] belongs to
-    recent["filingDate"][i], recent["accessionNumber"][i], and so on.
+    The SEC stores each block as parallel arrays: block["form"][i] belongs to
+    block["filingDate"][i], block["accessionNumber"][i], and so on.
     """
-    recent = submissions["filings"]["recent"]
     wanted = set(forms)
     selected = []
+    seen = set()
 
-    for i, form in enumerate(recent["form"]):
-        if form not in wanted:
-            continue
-        filing_date = recent["filingDate"][i]
-        if int(filing_date[:4]) < start_year:
-            continue
-        primary_document = recent["primaryDocument"][i]
-        if not primary_document:
-            continue
+    for block in blocks:
+        for i, form in enumerate(block["form"]):
+            if form not in wanted:
+                continue
+            filing_date = block["filingDate"][i]
+            if int(filing_date[:4]) < start_year:
+                continue
+            primary_document = block["primaryDocument"][i]
+            if not primary_document:
+                continue
+            accession = block["accessionNumber"][i]
+            if accession in seen:
+                continue  # just in case two blocks overlap
+            seen.add(accession)
 
-        selected.append(
-            FilingRef(
-                ticker=company.ticker,
-                cik=company.cik,
-                accession_number=recent["accessionNumber"][i],
-                form=form,
-                filing_date=filing_date,
-                report_date=recent["reportDate"][i],
-                acceptance_datetime=recent["acceptanceDateTime"][i],
-                primary_document=primary_document,
+            selected.append(
+                FilingRef(
+                    ticker=company.ticker,
+                    cik=company.cik,
+                    accession_number=accession,
+                    form=form,
+                    filing_date=filing_date,
+                    report_date=block["reportDate"][i],
+                    acceptance_datetime=block["acceptanceDateTime"][i],
+                    primary_document=primary_document,
+                )
             )
-        )
     return selected
-
 
 def download_company(
     client: EdgarClient,
@@ -132,7 +158,8 @@ def download_company(
     write_json(company_dir / "companyfacts.json", facts)
     log.info("Saved submissions.json and companyfacts.json")
 
-    filings = select_filings(company, submissions, forms, start_year)
+    blocks = filing_blocks(client, submissions, start_year)
+    filings = select_filings(company, blocks, forms, start_year)
     log.info("Found %d filings matching %s since %d", len(filings), forms, start_year)
 
     manifest = []
