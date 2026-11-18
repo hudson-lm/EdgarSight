@@ -1,0 +1,45 @@
+revenue:
+  - RevenueFromContractWithCustomerExcludingAssessedTax
+  - Revenues
+  - RevenueFromContractWithCustomerIncludingAssessedTax
+  - SalesRevenueNet
+
+cost_of_revenue:
+  - CostOfGoodsAndServicesSold
+  - CostOfRevenue
+
+gross_profit:
+  - GrossProfit
+
+rnd_expense:
+  - ResearchAndDevelopmentExpense
+  - ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost
+
+operating_income:
+  - OperatingIncomeLoss
+
+net_income:
+  - NetIncomeLoss
+
+eps_diluted:
+  - EarningsPerShareDiluted
+
+operating_cash_flow:
+  - NetCashProvidedByUsedInOperatingActivities
+
+capex:
+  - PaymentsToAcquirePropertyPlantAndEquipment
+  - PaymentsToAcquireProductiveAssets
+
+cash:
+  - CashAndCashEquivalentsAtCarryingValue
+
+total_assets:
+  - Assets
+
+total_liabilities:
+  - Liabilities
+
+stockholders_equity:
+  - StockholdersEquity
+  - StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest
