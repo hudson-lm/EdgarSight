@@ -1,0 +1,22 @@
+# Stock splits since 2009 (XBRL data starts around then).
+# ratio: 4 means each share became 4 shares (a 4-for-1 split).
+
+AAPL:
+  - {date: 2014-06-09, ratio: 7}
+  - {date: 2020-08-31, ratio: 4}
+
+AMZN:
+  - {date: 2022-06-06, ratio: 20}
+
+GOOGL:
+  - {date: 2022-07-18, ratio: 20}
+
+NVDA:
+  - {date: 2021-07-20, ratio: 4}
+  - {date: 2024-06-10, ratio: 10}
+
+TSLA:
+  - {date: 2020-08-31, ratio: 5}
+  - {date: 2022-08-25, ratio: 3}
+
+# MSFT: no splits since 2003. META: never split.
