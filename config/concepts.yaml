@@ -43,3 +43,6 @@ total_liabilities:
 stockholders_equity:
   - StockholdersEquity
   - StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest
+  
+total_liabilities_and_equity:
+  - LiabilitiesAndStockholdersEquity

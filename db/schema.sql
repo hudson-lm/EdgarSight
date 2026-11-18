@@ -105,3 +105,41 @@ WHERE s.form IN ('10-K', '10-K/A')
         OR s.duration_days BETWEEN 350 AND 380       -- a full fiscal year
       )
 ORDER BY s.cik, s.concept, s.period_end, s.filed_date DESC;
+
+
+-- annual_financials plus values we can calculate when a company does not report them directly. is_derived = TRUE marks calculated rows.
+CREATE OR REPLACE VIEW annual_financials_full AS
+-- 1. Values the company reported directly
+SELECT ticker, cik, concept, period_start, period_end, value, unit,
+       filed_date, accession_number, source_tag, FALSE AS is_derived
+FROM annual_financials
+
+UNION ALL
+
+-- 2. Gross profit = revenue - cost of revenue (only when not reported)
+SELECT r.ticker, r.cik, 'gross_profit', r.period_start, r.period_end,
+       r.value - c.value, r.unit, r.filed_date, r.accession_number,
+       'revenue - cost_of_revenue', TRUE
+FROM annual_financials r
+JOIN annual_financials c
+  ON c.cik = r.cik AND c.period_end = r.period_end AND c.concept = 'cost_of_revenue'
+WHERE r.concept = 'revenue'
+  AND NOT EXISTS (
+      SELECT 1 FROM annual_financials g
+      WHERE g.cik = r.cik AND g.period_end = r.period_end AND g.concept = 'gross_profit'
+  )
+
+UNION ALL
+
+-- 3. Total liabilities = (liabilities + equity) - equity (only when not reported)
+SELECT t.ticker, t.cik, 'total_liabilities', t.period_start, t.period_end,
+       t.value - e.value, t.unit, t.filed_date, t.accession_number,
+       'total_liabilities_and_equity - stockholders_equity', TRUE
+FROM annual_financials t
+JOIN annual_financials e
+  ON e.cik = t.cik AND e.period_end = t.period_end AND e.concept = 'stockholders_equity'
+WHERE t.concept = 'total_liabilities_and_equity'
+  AND NOT EXISTS (
+      SELECT 1 FROM annual_financials l
+      WHERE l.cik = t.cik AND l.period_end = t.period_end AND l.concept = 'total_liabilities'
+  );
