@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from finrag.dashboard import charts, formatting
-from finrag.dashboard.data import list_companies, load_annual
+from finrag.dashboard.data import list_companies, load_annual, list_splits
 
 DERIVED_NOTES = {
     "gross_profit": "Gross profit is calculated as revenue minus cost of revenue.",
@@ -27,6 +27,10 @@ def cached_companies() -> pd.DataFrame:
 @st.cache_data(ttl=600)
 def cached_annual(ticker: str) -> pd.DataFrame:
     return load_annual(ticker)
+
+@st.cache_data(ttl=600)
+def cached_splits(ticker: str) -> pd.DataFrame:
+    return list_splits(ticker)
 
 
 # ---------- sidebar ----------
@@ -88,6 +92,20 @@ def derived_notes(ticker: str, derived: list[str]) -> None:
     if notes:
         st.info(f"{ticker} does not report some lines directly. " + " ".join(notes))
 
+def split_notes(ticker: str, splits: pd.DataFrame) -> None:
+    """List the company's stock splits, since they change per-share values."""
+    if splits.empty:
+        st.caption(f"{ticker} has had no stock splits in this period.")
+        return
+    parts = [
+        f"{int(row.ratio)}-for-1 on {row.split_date:%d %b %Y}"
+        for row in splits.itertuples()
+    ]
+    st.caption(
+        f"Stock splits: {', '.join(parts)}. "
+        "Per-share values (EPS) are restated to today's share count."
+    )
+
 
 def numbers_table(view: pd.DataFrame) -> None:
     """Raw values, so every chart can be checked."""
@@ -95,7 +113,10 @@ def numbers_table(view: pd.DataFrame) -> None:
         table = view.T
         table.columns = [f"FY{y}" for y in table.columns]
         formatted = table.apply(lambda col: [_format_cell(row, v) for row, v in col.items()])
-        st.caption("USD millions, except per-share amounts and percentages.")
+        st.caption(
+            "USD millions, except per-share amounts and percentages.\n"
+            "Per-share amounts are adjusted for stock splits."
+        )
         st.dataframe(formatted, width="stretch")
 
 def _format_cell(row: str, value: float) -> str:

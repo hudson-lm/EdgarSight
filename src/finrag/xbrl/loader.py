@@ -20,6 +20,7 @@ from finrag.xbrl.parser import iter_facts
 log = logging.getLogger(__name__)
 
 CONCEPTS_FILE = PROJECT_ROOT / "config" / "concepts.yaml"
+SPLITS_FILE = PROJECT_ROOT / "config" / "splits.yaml"
 
 FACT_COLUMNS = (
     "cik, taxonomy, tag, unit, period_start, period_end, value, accession_number, "
@@ -50,6 +51,36 @@ def load_concept_map(conn: psycopg.Connection, path: Path = CONCEPTS_FILE) -> in
             rows,
         )
     return len(rows)
+
+def read_splits(path: Path = SPLITS_FILE) -> list[tuple[str, Any, float]]:
+    """Return (ticker, split_date, ratio) rows from splits.yaml."""
+    with open(path, encoding="utf-8") as f:
+        raw: dict[str, list[dict[str, Any]]] = yaml.safe_load(f) or {}
+    return [
+        (ticker.upper(), split["date"], float(split["ratio"]))
+        for ticker, splits in raw.items()
+        for split in splits
+    ]
+
+
+def load_splits(conn: psycopg.Connection, path: Path = SPLITS_FILE) -> int:
+    """Replace the stock_splits table with the contents of splits.yaml.
+
+    Runs after the companies are loaded, because each split is linked to a
+    company by CIK. Splits for tickers not in the database are skipped.
+    """
+    rows = read_splits(path)
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("TRUNCATE stock_splits")
+        cur.executemany(
+            """
+            INSERT INTO stock_splits (cik, split_date, ratio)
+            SELECT cik, %s, %s FROM companies WHERE ticker = %s
+            """,
+            [(split_date, ratio, ticker) for ticker, split_date, ratio in rows],
+        )
+        cur.execute("SELECT count(*) FROM stock_splits")
+        return cur.fetchone()[0]
 
 
 def upsert_company(conn: psycopg.Connection, ticker: str, submissions: dict[str, Any]) -> int:
@@ -171,6 +202,8 @@ def main(argv: list[str] | None = None) -> None:
             except Exception:
                 log.exception("%s: failed to load", ticker)
 
+        n = load_splits(conn)
+        log.info("Loaded %d stock splits", n)
 
 if __name__ == "__main__":
     main()

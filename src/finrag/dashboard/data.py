@@ -27,9 +27,9 @@ def load_annual(ticker: str) -> pd.DataFrame:
         SELECT EXTRACT(YEAR FROM period_end)::int AS fy,
                period_end,
                concept,
-               value,
+               adjusted_value AS value,  -- per-share values restated for stock splits
                is_derived
-        FROM annual_financials_full
+        FROM annual_financials_adjusted
         WHERE ticker = %s
         ORDER BY period_end
         """,
@@ -38,3 +38,15 @@ def load_annual(ticker: str) -> pd.DataFrame:
     # Postgres NUMERIC arrives as Python Decimal
     df["value"] = df["value"].astype(float)
     return df
+
+def list_splits(ticker: str) -> pd.DataFrame:
+    return _query(
+        """
+        SELECT s.split_date, s.ratio
+        FROM stock_splits s
+        JOIN companies c ON c.cik = s.cik
+        WHERE c.ticker = %s
+        ORDER BY s.split_date
+        """,
+        (ticker,),
+    )

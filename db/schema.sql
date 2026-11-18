@@ -143,3 +143,41 @@ WHERE t.concept = 'total_liabilities_and_equity'
       SELECT 1 FROM annual_financials l
       WHERE l.cik = t.cik AND l.period_end = t.period_end AND l.concept = 'total_liabilities'
   );
+
+  -- ---------- Stock splits ----------
+
+-- Stock splits, filled from config/splits.yaml. ratio = 4 means 4-for-1.
+CREATE TABLE IF NOT EXISTS stock_splits (
+    cik         INTEGER NOT NULL REFERENCES companies (cik),
+    split_date  DATE NOT NULL,
+    ratio       NUMERIC NOT NULL CHECK (ratio > 0),
+    PRIMARY KEY (cik, split_date)
+);
+
+-- Postgres has sum() but no product(). This defines one, using the built-in
+-- numeric multiply function. product(ratio) over 7 and 4 gives exactly 28.
+CREATE OR REPLACE AGGREGATE product(NUMERIC) (
+    SFUNC = numeric_mul,
+    STYPE = NUMERIC,
+    INITCOND = '1'
+);
+
+-- annual_financials_full with per-share values restated to today's share count.
+-- Rule: a value already reflects every split before its filing date, so we
+-- only adjust for splits that happened AFTER the value was filed.
+CREATE OR REPLACE VIEW annual_financials_adjusted AS
+SELECT
+    a.*,
+    COALESCE(s.factor, 1) AS split_factor,
+    CASE
+        WHEN a.unit LIKE '%/shares' THEN a.value / COALESCE(s.factor, 1)  -- EPS: divide
+        WHEN a.unit = 'shares'      THEN a.value * COALESCE(s.factor, 1)  -- share counts: multiply
+        ELSE a.value                                                      -- dollars: unchanged
+    END AS adjusted_value
+FROM annual_financials_full a
+LEFT JOIN LATERAL (
+    SELECT product(sp.ratio) AS factor
+    FROM stock_splits sp
+    WHERE sp.cik = a.cik
+      AND sp.split_date > a.filed_date
+) s ON TRUE;
