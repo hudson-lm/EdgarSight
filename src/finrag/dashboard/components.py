@@ -13,6 +13,8 @@ DERIVED_NOTES = {
 }
 
 DEFAULT_YEARS_SHOWN = 10
+PERCENT_ROWS = {"gross_margin", "operating_margin", "net_margin", "revenue_growth"}
+PER_SHARE_ROWS = {"eps_diluted"}
 
 
 # ---------- cached data access (Streamlit reruns the script on every click) ----------
@@ -90,6 +92,17 @@ def derived_notes(ticker: str, derived: list[str]) -> None:
 def numbers_table(view: pd.DataFrame) -> None:
     """Raw values, so every chart can be checked."""
     with st.expander("Show the numbers"):
-        table = view.copy()
-        table.index = [f"FY{y}" for y in table.index]
-        st.dataframe(table.T, width="stretch")
+        table = view.T
+        table.columns = [f"FY{y}" for y in table.columns]
+        formatted = table.apply(lambda col: [_format_cell(row, v) for row, v in col.items()])
+        st.caption("USD millions, except per-share amounts and percentages.")
+        st.dataframe(formatted, width="stretch")
+
+def _format_cell(row: str, value: float) -> str:
+    if pd.isna(value):
+        return formatting.MISSING
+    if row in PERCENT_ROWS:
+        return formatting.percent(value)
+    if row in PER_SHARE_ROWS:
+        return f"${value:,.2f}"
+    return f"${value / 1e6:,.0f}M"
