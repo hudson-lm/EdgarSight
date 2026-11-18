@@ -181,3 +181,25 @@ LEFT JOIN LATERAL (
     WHERE sp.cik = a.cik
       AND sp.split_date > a.filed_date
 ) s ON TRUE;
+
+-- ---------- Filing text sections ----------
+
+-- Where the clean text of each filing is saved, and how parsing went.
+ALTER TABLE filings ADD COLUMN IF NOT EXISTS text_path     TEXT;
+ALTER TABLE filings ADD COLUMN IF NOT EXISTS parsed_at     TIMESTAMPTZ;
+ALTER TABLE filings ADD COLUMN IF NOT EXISTS missing_items TEXT[];
+
+-- One row per Item section of a filing (e.g. AAPL FY2026 10-K, Item 1A).
+-- char_start / char_end point into the clean text file, for exact citations.
+CREATE TABLE IF NOT EXISTS filing_sections (
+    id               BIGSERIAL PRIMARY KEY,
+    accession_number TEXT NOT NULL REFERENCES filings (accession_number) ON DELETE CASCADE,
+    part             TEXT NOT NULL,           -- "I", "II", "III", "IV"
+    item             TEXT NOT NULL,           -- "1A", "7", ...
+    title            TEXT NOT NULL,           -- "Risk Factors"
+    char_start       INTEGER NOT NULL,
+    char_end         INTEGER NOT NULL,
+    text             TEXT NOT NULL,
+    n_chars          INTEGER GENERATED ALWAYS AS (length(text)) STORED,
+    UNIQUE (accession_number, part, item)
+);
