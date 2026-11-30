@@ -50,3 +50,22 @@ def list_splits(ticker: str) -> pd.DataFrame:
         """,
         (ticker,),
     )
+
+def load_map_points() -> pd.DataFrame:
+    """One row per chunk with its 2D map position (from chunk_map) and labels."""
+    df = _query(
+        """
+        SELECT m.chunk_id, m.x, m.y,
+               c.ticker, f.form, f.filing_date, s.title AS section,
+               left(ch.text, 160) AS preview
+        FROM chunk_map m
+        JOIN chunks ch ON ch.id = m.chunk_id
+        JOIN filing_sections s ON s.id = ch.section_id
+        JOIN filings f ON f.accession_number = s.accession_number
+        JOIN companies c ON c.cik = f.cik
+        """
+    )
+    if not df.empty:
+        df["x"] = df["x"].astype(float)
+        df["y"] = df["y"].astype(float)
+    return df
