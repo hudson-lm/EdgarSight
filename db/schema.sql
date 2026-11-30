@@ -1,4 +1,18 @@
+-- ============================================================================
+-- Phase 1: Setup
+-- ============================================================================
+
+-- ---- Extensions ----
+
+-- pgvector adds the "vector" column type and vector indexes (used in Phase 3).
 CREATE EXTENSION IF NOT EXISTS vector;
+
+
+-- ============================================================================
+-- Phase 2a: Companies, filings and financial numbers (XBRL)
+-- ============================================================================
+
+-- ---- Tables ----
 
 -- One row per company on the watchlist.
 CREATE TABLE IF NOT EXISTS companies (
@@ -7,15 +21,15 @@ CREATE TABLE IF NOT EXISTS companies (
     name             TEXT NOT NULL,
     sic              TEXT,
     sic_description  TEXT,
-    fiscal_year_end  TEXT,                -- "MMDD", e.g. "0927" for Apple
+    fiscal_year_end  TEXT,
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- One row per downloaded 10-K / 10-Q document.
 CREATE TABLE IF NOT EXISTS filings (
-    accession_number TEXT PRIMARY KEY,
+    accession_number TEXT PRIMARY KEY,     -- SEC filing ID, e.g. 0000320193-25-000079
     cik              INTEGER NOT NULL REFERENCES companies (cik),
-    form             TEXT NOT NULL,
+    form             TEXT NOT NULL,        -- "10-K" or "10-Q"
     filing_date      DATE NOT NULL,
     report_date      DATE,
     accepted_at      TIMESTAMPTZ NOT NULL, -- exact time the SEC received it (used for backtests)
@@ -24,11 +38,7 @@ CREATE TABLE IF NOT EXISTS filings (
     local_path       TEXT
 );
 
-CREATE INDEX IF NOT EXISTS idx_filings_cik_form_date
-    ON filings (cik, form, filing_date);
-
 -- Every XBRL number from companyfacts.json, exactly as reported.
--- The same number can appear in several filings (e.g. last year's revenue is repeated in this year's 10-K). We keep all of them: if a company restates a number, both the original and the restated value are preserved.
 CREATE TABLE IF NOT EXISTS financial_facts (
     id               BIGSERIAL PRIMARY KEY,
     cik              INTEGER NOT NULL REFERENCES companies (cik),
@@ -48,9 +58,6 @@ CREATE TABLE IF NOT EXISTS financial_facts (
         (cik, taxonomy, tag, unit, period_start, period_end, accession_number)
 );
 
-CREATE INDEX IF NOT EXISTS idx_facts_cik_tag_period
-    ON financial_facts (cik, tag, period_end);
-
 -- Maps many XBRL tags to one clean concept name. Filled from config/concepts.yaml.
 -- Lower priority number = preferred tag when several tags exist for the same period.
 CREATE TABLE IF NOT EXISTS concept_map (
@@ -60,6 +67,18 @@ CREATE TABLE IF NOT EXISTS concept_map (
     priority  INTEGER NOT NULL,
     PRIMARY KEY (concept, taxonomy, tag)
 );
+
+-- ---- Indexes ----
+
+-- Speeds up "this company's 10-Ks, newest first".
+CREATE INDEX IF NOT EXISTS idx_filings_cik_form_date
+    ON filings (cik, form, filing_date);
+
+-- Speeds up "this company's values for this tag over time".
+CREATE INDEX IF NOT EXISTS idx_facts_cik_tag_period
+    ON financial_facts (cik, tag, period_end);
+
+-- ---- Views ----
 
 -- Facts translated into clean concepts, one value per concept, period and filing.
 CREATE OR REPLACE VIEW standardized_facts AS
@@ -82,9 +101,6 @@ JOIN concept_map m
   ON m.taxonomy = f.taxonomy AND m.tag = f.tag
 ORDER BY f.cik, m.concept, f.unit, f.period_start, f.period_end, f.accession_number, m.priority;
 
--- Annual values from 10-Ks, using the most recently filed number for each year
--- (so restatements win). Good for charts. NOT safe for backtests, because it
--- uses information that may not have been public at the time.
 CREATE OR REPLACE VIEW annual_financials AS
 SELECT DISTINCT ON (s.cik, s.concept, s.period_end)
     c.ticker,
@@ -106,8 +122,6 @@ WHERE s.form IN ('10-K', '10-K/A')
       )
 ORDER BY s.cik, s.concept, s.period_end, s.filed_date DESC;
 
-
--- annual_financials plus values we can calculate when a company does not report them directly. is_derived = TRUE marks calculated rows.
 CREATE OR REPLACE VIEW annual_financials_full AS
 -- 1. Values the company reported directly
 SELECT ticker, cik, concept, period_start, period_end, value, unit,
@@ -144,7 +158,12 @@ WHERE t.concept = 'total_liabilities_and_equity'
       WHERE l.cik = t.cik AND l.period_end = t.period_end AND l.concept = 'total_liabilities'
   );
 
-  -- ---------- Stock splits ----------
+
+-- ============================================================================
+-- Phase 2a (extension): Stock splits and split-adjusted per-share values
+-- ============================================================================
+
+-- ---- Tables ----
 
 -- Stock splits, filled from config/splits.yaml. ratio = 4 means 4-for-1.
 CREATE TABLE IF NOT EXISTS stock_splits (
@@ -154,17 +173,22 @@ CREATE TABLE IF NOT EXISTS stock_splits (
     PRIMARY KEY (cik, split_date)
 );
 
+-- ---- Functions ----
+
 -- Postgres has sum() but no product(). This defines one, using the built-in
 -- numeric multiply function. product(ratio) over 7 and 4 gives exactly 28.
 CREATE OR REPLACE AGGREGATE product(NUMERIC) (
-    SFUNC = numeric_mul,
-    STYPE = NUMERIC,
-    INITCOND = '1'
+    SFUNC = numeric_mul,   -- what to do with each row: multiply
+    STYPE = NUMERIC,       -- type of the running result
+    INITCOND = '1'         -- start value: 1 (no splits means no change)
 );
+
+-- ---- Views ----
 
 -- annual_financials_full with per-share values restated to today's share count.
 -- Rule: a value already reflects every split before its filing date, so we
 -- only adjust for splits that happened AFTER the value was filed.
+-- This is the view the dashboard reads.
 CREATE OR REPLACE VIEW annual_financials_adjusted AS
 SELECT
     a.*,
@@ -182,12 +206,19 @@ LEFT JOIN LATERAL (
       AND sp.split_date > a.filed_date
 ) s ON TRUE;
 
--- ---------- Filing text sections ----------
+
+-- ============================================================================
+-- Phase 2b: Filing text sections
+-- ============================================================================
+
+-- ---- Table changes ----
 
 -- Where the clean text of each filing is saved, and how parsing went.
 ALTER TABLE filings ADD COLUMN IF NOT EXISTS text_path     TEXT;
 ALTER TABLE filings ADD COLUMN IF NOT EXISTS parsed_at     TIMESTAMPTZ;
 ALTER TABLE filings ADD COLUMN IF NOT EXISTS missing_items TEXT[];
+
+-- ---- Tables ----
 
 -- One row per Item section of a filing (e.g. AAPL FY2026 10-K, Item 1A).
 -- char_start / char_end point into the clean text file, for exact citations.
@@ -203,3 +234,34 @@ CREATE TABLE IF NOT EXISTS filing_sections (
     n_chars          INTEGER GENERATED ALWAYS AS (length(text)) STORED,
     UNIQUE (accession_number, part, item)
 );
+
+
+-- ============================================================================
+-- Phase 3a: Chunks and embeddings
+-- ============================================================================
+
+-- ---- Tables ----
+
+-- Sections cut into pieces of about 1,200 characters, each with an embedding
+-- (for meaning-based search) and a tsvector (for keyword search).
+CREATE TABLE IF NOT EXISTS chunks (
+    id           BIGSERIAL PRIMARY KEY,
+    section_id   BIGINT NOT NULL REFERENCES filing_sections (id) ON DELETE CASCADE,
+    chunk_index  INTEGER NOT NULL,      -- 0, 1, 2, ... within the section
+    char_start   INTEGER NOT NULL,      -- position in the clean text file, like sections
+    char_end     INTEGER NOT NULL,
+    text         TEXT NOT NULL,
+    embedding    vector(384) NOT NULL,  -- must match DIMENSIONS in embeddings.py
+    tsv          tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
+    UNIQUE (section_id, chunk_index)
+);
+
+-- ---- Indexes ----
+
+-- HNSW: an index for fast "nearest vectors" search (approximate, but very close).
+CREATE INDEX IF NOT EXISTS idx_chunks_embedding
+    ON chunks USING hnsw (embedding vector_cosine_ops);
+
+-- GIN: an index for fast keyword search on the tsvector column.
+CREATE INDEX IF NOT EXISTS idx_chunks_tsv
+    ON chunks USING gin (tsv);

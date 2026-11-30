@@ -16,6 +16,7 @@ dependencies = [
     "altair>=5.0",
     "beautifulsoup4>=4.12",
     "lxml>=5.0",
+    "fastembed>=0.5",
 ]
 
 [project.optional-dependencies]
