@@ -10,7 +10,9 @@ from finrag.answer.pipeline import Answer, answer_question
 from finrag.embeddings import Embedder
 from finrag.llm.base import LLMClient
 from finrag.router.facts import build_facts
+from finrag.router.filings import fiscal_year_filings
 from finrag.router.plan import QueryPlan, filters_from_plan, plan_question
+from finrag.search.balanced import balanced_search
 from finrag.search.filters import SearchFilters
 
 
@@ -31,9 +33,19 @@ def ask(
     if given_filters is None:
         given_filters = SearchFilters()
 
-    plan = plan_question(question, load_companies(conn))
-    filters = filters_from_plan(plan, given_filters)
+    companies = load_companies(conn)
+    plan = plan_question(question, companies)
+
+    year_filings = []
+    if plan.fiscal_years:
+        # No company named: look at every company's filings for that year.
+        tickers = given_filters.tickers or plan.tickers or list(companies)
+        year_filings = fiscal_year_filings(conn, tickers, plan.fiscal_years)
+
+    filters = filters_from_plan(plan, given_filters, year_filings)
     facts = build_facts(conn, plan)
 
-    answer = answer_question(conn, embedder, llm, question, filters, facts=facts)
+    answer = answer_question(
+        conn, embedder, llm, question, filters, search_fn=balanced_search, facts=facts
+    )
     return plan, answer
