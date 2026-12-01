@@ -56,6 +56,10 @@ def answer_question(
     check = check_citations(text, len(sources))
     found = NOT_FOUND.lower() not in text.lower()
 
+    if not found:
+        text = NOT_FOUND
+        check = check_citations(text, len(sources))
+
     warnings = []
     if check.invalid:
         warnings.append(f"The answer cites sources that don't exist: {check.invalid}.")

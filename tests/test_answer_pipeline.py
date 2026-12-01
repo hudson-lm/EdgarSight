@@ -52,3 +52,9 @@ def test_no_search_results_skips_the_llm():
     answer = answer_question(None, None, llm, "anything", search_fn=fake_search([]))
     assert not answer.found
     assert llm.prompts == []
+
+def test_not_found_answer_drops_extra_text_and_citations():
+    llm = FakeLLM(NOT_FOUND + " The sources only discuss stock plans [1][2].")
+    answer = answer_question(None, None, llm, "Favourite food?", search_fn=fake_search([make_result(1, "a"), make_result(2, "b")]))
+    assert answer.text == NOT_FOUND
+    assert answer.cited == []

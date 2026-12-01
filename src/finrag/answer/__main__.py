@@ -52,7 +52,11 @@ def main(argv: list[str] | None = None) -> None:
     for warning in answer.warnings:
         print(f"\nWarning: {warning}")
 
-    print("\nSources:")
+    if answer.found:
+        print("\nSources:")
+    else:
+        print("\nPassages searched (none answered the question):")
+
     for number, source in enumerate(answer.sources, start=1):
         if number in answer.cited:
             marker = "cited"
