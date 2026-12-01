@@ -20,3 +20,8 @@ def test_values_never_appear_in_sql():
     where, params = build_where(SearchFilters(tickers=["X'; DROP TABLE chunks; --"]))
     assert "DROP" not in where
     assert params == [["X'; DROP TABLE CHUNKS; --"]]
+
+def test_accessions_limit_the_search_to_those_filings():
+    where, params = build_where(SearchFilters(accessions=["0001-25-000001", "0001-25-000002"]))
+    assert where == "f.accession_number = ANY(%s)"
+    assert params == [["0001-25-000001", "0001-25-000002"]]

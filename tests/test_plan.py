@@ -57,3 +57,10 @@ def test_command_line_filters_win():
     filters = filters_from_plan(plan, SearchFilters(tickers=["AAPL"], filed_from=date(2020, 1, 1)))
     assert filters.tickers == ["AAPL"]
     assert filters.filed_from == date(2020, 1, 1)
+
+def test_year_filings_replace_the_date_window():
+    plan = plan_question("NVDA revenue in FY2025", COMPANIES)
+    filters = filters_from_plan(plan, SearchFilters(), year_filings=["acc-10q-1", "acc-10k"])
+    assert filters.accessions == ["acc-10q-1", "acc-10k"]
+    assert filters.filed_from is None
+    assert filters.filed_to is None
