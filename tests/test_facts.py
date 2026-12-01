@@ -44,3 +44,4 @@ def test_missing_year_is_reported_not_invented():
     plan = QueryPlan(tickers=["NVDA"], fiscal_years=[2030], metrics=["revenue"])
     fact = facts_from_values(VALUES, plan)[0]
     assert fact.text == "NVDA revenue: no data for FY2030 (latest available is FY2025)."
+    assert not fact.available

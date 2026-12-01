@@ -22,3 +22,8 @@ def test_dollar_percent_typo_is_fixed():
     from finrag.answer.numbers import fix_dollar_percent
 
     assert fix_dollar_percent("grew by $114.2% to $130.5 billion") == "grew by 114.2% to $130.5 billion"
+
+def test_millions_written_as_billions_pass():
+    evidence = ["Total gross margin | 195,201 | 180,683"]
+    answer = "Gross margin was $195.2 billion, up from $180.7 billion [3]."
+    assert unverified_numbers(answer, evidence) == []

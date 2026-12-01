@@ -72,6 +72,9 @@ def answer_question(
     # A "not found" answer should not cite anything: the sources don't support it.
     if not found:
         text = NOT_FOUND
+        for fact in facts:
+            if not fact.available:
+                text += " " + fact.text
         check = check_citations(text, len(sources), len(facts))
 
     evidence = []

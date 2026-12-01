@@ -154,22 +154,30 @@ def plan_question(question: str, companies: dict[str, str]) -> QueryPlan:
     )
 
 
-def filters_from_plan(plan: QueryPlan, given: SearchFilters) -> SearchFilters:
+def filters_from_plan(
+    plan: QueryPlan, given: SearchFilters, year_filings: list[str] | None = None
+) -> SearchFilters:
     """Search filters for the text part of the answer.
 
     Filters typed on the command line always win. Otherwise the plan's companies
-    are used, and a fiscal year becomes a filing-date window: a company files its
-    annual report within a few months after the year ends, which (with our
-    convention that FY2025 is the year ending in 2025) means between January of
-    that year and March of the next.
+    are used, and a fiscal year limits the search to that year's filings
+    (year_filings, looked up by router/filings.py). If that year's 10-K is not
+    in the database yet, a date window is used instead: a company files its
+    annual report within a few months after the year ends, so between January
+    of that year and March of the next.
     """
     tickers = given.tickers or plan.tickers
     filed_from = given.filed_from
     filed_to = given.filed_to
+    accessions = given.accessions
 
-    if not filed_from and not filed_to and plan.fiscal_years:
-        filed_from = date(min(plan.fiscal_years), 1, 1)
-        filed_to = date(max(plan.fiscal_years) + 1, 3, 31)
+    dates_given = filed_from is not None or filed_to is not None
+    if not dates_given and not accessions and plan.fiscal_years:
+        if year_filings:
+            accessions = year_filings
+        else:
+            filed_from = date(min(plan.fiscal_years), 1, 1)
+            filed_to = date(max(plan.fiscal_years) + 1, 3, 31)
 
     sections = given.sections
     if not sections and plan.is_number_question:
@@ -182,4 +190,5 @@ def filters_from_plan(plan: QueryPlan, given: SearchFilters) -> SearchFilters:
         sections=sections,
         filed_from=filed_from,
         filed_to=filed_to,
+        accessions=accessions,
     )

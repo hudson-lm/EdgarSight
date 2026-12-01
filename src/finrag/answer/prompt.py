@@ -20,7 +20,8 @@ Rules:
    appear in the facts or sources.
 5. If neither the facts nor the sources answer the question, reply with exactly:
    "{NOT_FOUND}"
-6. Be concise: at most about 150 words. No introduction, no closing remarks."""
+6. Be concise: at most about 150 words. Plain sentences only: no tables, no bold,
+   no bullet points, no introduction, no closing remarks."""
 
 
 def format_facts(facts: list[Fact]) -> str:

@@ -35,7 +35,10 @@ def evidence_numbers(texts: list[str]) -> list[float]:
     numbers = []
     for text in texts:
         for token in NUMBER.findall(text):
-            numbers.append(_to_float(token))
+            value = _to_float(token)
+            numbers.append(value)
+            # Filing tables are in millions ("195,201"); answers often say billions ("195.2").
+            numbers.append(value / 1000)
     return numbers
 
 

@@ -12,6 +12,7 @@ class SearchFilters:
     sections: list[str] = field(default_factory=list)  # section titles, e.g. ["Risk Factors"]
     filed_from: date | None = None                     # filing_date >= this
     filed_to: date | None = None                       # filing_date <= this
+    accessions: list[str] = field(default_factory=list) # only these filings (accession numbers)
 
 
 def build_where(filters: SearchFilters) -> tuple[str, list]:
@@ -42,6 +43,10 @@ def build_where(filters: SearchFilters) -> tuple[str, list]:
     if filters.filed_to:
         clauses.append("f.filing_date <= %s")
         params.append(filters.filed_to)
+
+    if filters.accessions:
+        clauses.append("f.accession_number = ANY(%s)")
+        params.append(list(filters.accessions))
 
     if not clauses:
         return "TRUE", []
