@@ -3,6 +3,7 @@
 Examples:
     python -m finrag.answer "What supply chain risks does Apple describe?" --tickers AAPL
     python -m finrag.answer "How does NVIDIA describe export restrictions to China?" --tickers NVDA --form 10-K
+    python -m finrag.answer "What was NVIDIA's revenue growth in FY2025, and what drove it?"
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import argparse
 import textwrap
 from datetime import date
 
-from finrag.answer.pipeline import answer_question
+from finrag.answer.ask import ask
 from finrag.config import get_settings
 from finrag.db.connection import connect
 from finrag.embeddings import Embedder
@@ -41,10 +42,21 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Thinking with {llm.name} (this can take a minute on a laptop CPU)...")
     try:
         with connect(autocommit=True) as conn:
-            answer = answer_question(conn, embedder, llm, args.question, filters)
+            plan, answer = ask(conn, embedder, llm, args.question, filters)
     except LLMError as exc:
         print(f"\nLLM problem: {exc}")
         return
+
+    print(f"\nUnderstood: {plan.describe()}")
+
+    if answer.facts:
+        print("\nFacts (from XBRL data, calculated in Python):")
+        for number, fact in enumerate(answer.facts, start=1):
+            if number in answer.cited_facts:
+                marker = "cited"
+            else:
+                marker = "not cited"
+            print(f"  [F{number}] {fact.text}  ({marker})")
 
     print("\nAnswer:\n")
     print(textwrap.fill(answer.text, width=100))
@@ -56,7 +68,6 @@ def main(argv: list[str] | None = None) -> None:
         print("\nSources:")
     else:
         print("\nPassages searched (none answered the question):")
-
     for number, source in enumerate(answer.sources, start=1):
         if number in answer.cited:
             marker = "cited"
