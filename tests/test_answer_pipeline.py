@@ -58,3 +58,28 @@ def test_not_found_answer_drops_extra_text_and_citations():
     answer = answer_question(None, None, llm, "Favourite food?", search_fn=fake_search([make_result(1, "a"), make_result(2, "b")]))
     assert answer.text == NOT_FOUND
     assert answer.cited == []
+
+def test_facts_are_sent_first_and_numbers_are_checked():
+    from finrag.router.facts import Fact
+
+    facts = [Fact("NVDA", "revenue", 2025, "NVDA revenue, FY2025: $130.50 billion. Change: +114.2%.")]
+    llm = FakeLLM("Revenue grew 114% to $130.50 billion [F1], driven by data centers [1]. Margins hit 99% [1].")
+    results = [make_result(1, "Data Center revenue grew strongly.", ticker="NVDA")]
+
+    answer = answer_question(None, None, llm, "NVDA revenue FY2025?", search_fn=fake_search(results), facts=facts)
+
+    prompt = llm.prompts[0]
+    assert prompt.index("[F1] NVDA revenue") < prompt.index("[1] NVDA 10-K")   # facts before sources
+    assert answer.cited_facts == [1]
+    assert answer.unverified_numbers == ["99"]                                  # invented figure flagged
+    assert any("don't appear in the facts" in w for w in answer.warnings)
+
+
+def test_facts_without_text_sources_still_get_an_answer():
+    from finrag.router.facts import Fact
+
+    facts = [Fact("NVDA", "revenue", 2025, "NVDA revenue, FY2025: $130.50 billion.")]
+    llm = FakeLLM("NVIDIA's FY2025 revenue was $130.50 billion [F1].")
+    answer = answer_question(None, None, llm, "NVDA revenue?", search_fn=fake_search([]), facts=facts)
+    assert answer.found
+    assert answer.cited_facts == [1]
