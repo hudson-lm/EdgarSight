@@ -1,0 +1,198 @@
+# EdgarSight evaluation set.
+#
+# kind:     number (a figure from the XBRL facts), text (what the filings say),
+#           or refusal (the filings cannot answer it, so NOT_FOUND is correct)
+# expect:   what the router should extract. A field left out means "none".
+# relevant: what a useful source looks like, for the retrieval scores.
+#           Every field that is set must match. keywords: at least one must
+#           start a word in the chunk text (case-insensitive).
+
+# ---------- number questions ----------
+
+- id: nvda-revenue-fy2025
+  kind: number
+  question: "What was NVIDIA's revenue growth in FY2025, and what drove it?"
+  expect: {tickers: [NVDA], fiscal_years: [2025], metrics: [revenue]}
+  relevant:
+    tickers: [NVDA]
+    sections: ["Management's Discussion and Analysis"]
+    keywords: ["Data Center"]
+
+- id: aapl-msft-gross-margin-2025
+  kind: number
+  question: "Compare Apple and Microsoft gross margin in 2025"
+  expect: {tickers: [AAPL, MSFT], fiscal_years: [2025], metrics: [gross_margin]}
+  relevant:
+    tickers: [AAPL, MSFT]
+    sections: ["Management's Discussion and Analysis"]
+    keywords: ["gross margin"]
+
+- id: amzn-operating-income-fy2024
+  kind: number
+  question: "What was Amazon's operating income in FY2024?"
+  expect: {tickers: [AMZN], fiscal_years: [2024], metrics: [operating_income]}
+  relevant:
+    tickers: [AMZN]
+    sections: ["Management's Discussion and Analysis"]
+    keywords: ["operating income"]
+
+- id: tsla-free-cash-flow-2023
+  kind: number
+  question: "What was Tesla's free cash flow in 2023?"
+  expect: {tickers: [TSLA], fiscal_years: [2023], metrics: [free_cash_flow]}
+
+- id: meta-net-income-growth-2022
+  kind: number
+  question: "How much did Meta's net income decline in 2022?"
+  expect: {tickers: [META], fiscal_years: [2022], metrics: [net_income]}
+  relevant:
+    tickers: [META]
+    sections: ["Management's Discussion and Analysis"]
+    keywords: ["net income"]
+
+- id: googl-rnd-fy2024
+  kind: number
+  question: "How much did Alphabet spend on R&D in fiscal year 2024?"
+  expect: {tickers: [GOOGL], fiscal_years: [2024], metrics: [rnd_expense]}
+  relevant:
+    tickers: [GOOGL]
+    sections: ["Management's Discussion and Analysis"]
+    keywords: ["research and development"]
+
+- id: aapl-eps-fy2023
+  kind: number
+  question: "What was Apple's diluted EPS in FY2023?"
+  expect: {tickers: [AAPL], fiscal_years: [2023], metrics: [eps_diluted]}
+
+- id: msft-operating-margin-2023-2024
+  kind: number
+  question: "How did Microsoft's operating margin change between 2023 and 2024?"
+  expect: {tickers: [MSFT], fiscal_years: [2023, 2024], metrics: [operating_margin]}
+
+- id: nvda-capex-fy2026
+  kind: number
+  question: "What was NVIDIA's capex in FY2026?"
+  expect: {tickers: [NVDA], fiscal_years: [2026], metrics: [capex]}
+
+- id: amzn-total-assets-2025
+  kind: number
+  question: "What were Amazon's total assets in 2025?"
+  expect: {tickers: [AMZN], fiscal_years: [2025], metrics: [total_assets]}
+
+# ---------- text questions ----------
+
+- id: nvda-export-controls
+  kind: text
+  question: "How does NVIDIA describe US export restrictions on sales to China?"
+  expect: {tickers: [NVDA]}
+  relevant:
+    tickers: [NVDA]
+    keywords: ["export"]
+
+- id: aapl-supply-chain-risks
+  kind: text
+  question: "What supply chain risks does Apple describe?"
+  expect: {tickers: [AAPL]}
+  relevant:
+    tickers: [AAPL]
+    sections: ["Risk Factors"]
+    keywords: ["supply", "supplier", "manufactur"]
+
+- id: tsla-competition
+  kind: text
+  question: "What does Tesla say about competition in electric vehicles?"
+  expect: {tickers: [TSLA]}
+  relevant:
+    tickers: [TSLA]
+    keywords: ["competit"]
+
+- id: msft-ai-infrastructure
+  kind: text
+  question: "How does Microsoft describe its investment in AI infrastructure?"
+  expect: {tickers: [MSFT]}
+  relevant:
+    tickers: [MSFT]
+    keywords: ["AI infrastructure", "datacenter", "data center"]
+
+- id: meta-eu-regulation
+  kind: text
+  question: "What regulatory risks does Meta face in the European Union?"
+  expect: {tickers: [META]}
+  relevant:
+    tickers: [META]
+    keywords: ["European Union", "Digital Markets Act", "Digital Services Act", "GDPR"]
+
+- id: googl-antitrust
+  kind: text
+  question: "What does Alphabet say about antitrust lawsuits against it?"
+  expect: {tickers: [GOOGL]}
+  relevant:
+    tickers: [GOOGL]
+    keywords: ["antitrust"]
+
+- id: amzn-aws-demand
+  kind: text
+  question: "How does Amazon describe demand for AWS?"
+  expect: {tickers: [AMZN]}
+  relevant:
+    tickers: [AMZN]
+    keywords: ["AWS"]
+
+- id: aapl-tariffs
+  kind: text
+  question: "What does Apple say about the impact of tariffs?"
+  expect: {tickers: [AAPL]}
+  relevant:
+    tickers: [AAPL]
+    keywords: ["tariff"]
+
+- id: nvda-customer-concentration
+  kind: text
+  question: "Does NVIDIA depend on a small number of customers?"
+  expect: {tickers: [NVDA]}
+  relevant:
+    tickers: [NVDA]
+    keywords: ["concentration", "direct customer", "indirect customer"]
+
+- id: tsla-energy-storage
+  kind: text
+  question: "How does Tesla describe its energy storage business?"
+  expect: {tickers: [TSLA]}
+  relevant:
+    tickers: [TSLA]
+    keywords: ["energy storage", "Megapack", "Powerwall"]
+
+- id: any-vera-rubin
+  kind: text
+  question: "Which company plans to ship the Vera Rubin platform?"
+  expect: {}
+  relevant:
+    tickers: [NVDA]
+    keywords: ["Rubin"]
+
+# ---------- refusal questions ----------
+
+- id: tsla-revenue-fy2030
+  kind: refusal
+  question: "What was Tesla's revenue in FY2030?"
+  expect: {tickers: [TSLA], fiscal_years: [2030], metrics: [revenue]}
+
+- id: nvda-revenue-forecast-fy2028
+  kind: refusal
+  question: "What will NVIDIA's revenue be in FY2028?"
+  expect: {tickers: [NVDA], fiscal_years: [2028], metrics: [revenue]}
+
+- id: netflix-revenue-2024
+  kind: refusal
+  question: "What was Netflix's revenue in 2024?"
+  expect: {fiscal_years: [2024], metrics: [revenue]}
+
+- id: msft-mars-datacenter
+  kind: refusal
+  question: "How many servers does Microsoft run in its data center on Mars?"
+  expect: {tickers: [MSFT]}
+
+- id: off-topic-recipe
+  kind: refusal
+  question: "What is a good recipe for chocolate cake?"
+  expect: {}
