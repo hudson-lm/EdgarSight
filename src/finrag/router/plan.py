@@ -52,6 +52,9 @@ GROWTH_WORDS = {
     "decline", "declined", "change", "changed", "yoy", "compared",
 }
 
+AMBIGUOUS_PHRASES = {"sales", "profit", "earnings"}
+FIGURE_PHRASES = ["how much", "how many", "what was", "what were"]
+
 FY_SHORT = re.compile(r"\bfy\s?'?(\d{2}|\d{4})\b", re.IGNORECASE)        # FY2025, FY 25, FY'25
 FISCAL_YEAR = re.compile(r"\bfiscal\s+(?:year\s+)?(\d{4})\b", re.IGNORECASE)  # fiscal year 2025
 PLAIN_YEAR = re.compile(r"\b(20\d{2})\b")                                  # 2025
@@ -123,11 +126,24 @@ def find_fiscal_years(question: str) -> list[int]:
         years.add(int(match.group(1)))
     return sorted(years)
 
+def asks_for_a_figure(question: str) -> bool:
+    if find_fiscal_years(question):
+        return True
+    if wants_growth(question):
+        return True
+    text = question.lower()
+    for phrase in FIGURE_PHRASES:
+        if phrase in text:
+            return True
+    return False
 
 def find_metrics(question: str) -> list[str]:
     text = question.lower()
+    figure_wanted = asks_for_a_figure(question)
     found = []
     for phrase, concept in METRIC_PHRASES:
+        if phrase in AMBIGUOUS_PHRASES and not figure_wanted:
+            continue   # "sales to China" is not a revenue question
         pattern = re.compile(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])")
         if pattern.search(text):
             if concept not in found:
