@@ -12,8 +12,9 @@ companies using ONLY the facts and numbered sources from their SEC filings given
 Rules:
 1. Use only the facts and sources. Do not use outside knowledge.
 2. Facts [F1], [F2], ... are exact figures calculated from the company's financial
-   data. Take numbers from them first, copied exactly as written, and cite them
-   like [F1].
+   data, including the change from the previous year. Take numbers from them
+   first, copied exactly as written, and cite them like [F1]. Only the facts
+   listed exist: never cite a fact number that is not in the list.
 3. Text sources [1], [2], ... are passages from the filings. Use them to explain
    what happened and why. Cite them like [1] or [2][3].
 4. Never calculate, round or estimate numbers yourself. Only use numbers that
@@ -44,7 +45,8 @@ def build_user_prompt(
 ) -> str:
     parts = []
     if facts:
-        parts.append("Facts (exact figures from the financial data):\n" + format_facts(facts))
+        header = f"Facts [F1] to [F{len(facts)}] (exact figures from the financial data):"
+        parts.append(header + "\n" + format_facts(facts))
     if sources:
         parts.append("Sources:\n\n" + format_sources(sources))
     parts.append("Question: " + question)

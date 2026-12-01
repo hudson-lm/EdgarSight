@@ -24,7 +24,7 @@ def test_revenue_fact_with_growth():
     assert "FY2025" in fact.text
     assert "$130.50 billion" in fact.text
     assert "FY2024: $60.92 billion" in fact.text
-    assert "Change: +114.2%" in fact.text
+    assert "Change: +$69.58 billion (+114.2%)" in fact.text
 
 
 def test_margin_is_calculated_and_change_in_points():
