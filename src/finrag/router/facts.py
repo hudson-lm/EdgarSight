@@ -56,6 +56,7 @@ class Fact:
     metric: str
     fiscal_year: int
     text: str   # the formatted line the LLM sees, e.g. "NVDA revenue, FY2025 ...: $130.50 billion. ..."
+    available: bool = True   # CHANGED: False for "no data" facts
 
 
 # ---------- reading the data ----------
@@ -163,7 +164,12 @@ def describe_fact(ticker: str, metric: str, year: int, series: dict[int, YearVal
             f" FY{year - 1}: {format_value(metric, previous.value)}."
             f" Change: {format_change(metric, current.value, previous.value)}."
         )
-    text += f" Source: XBRL data from the 10-K filed {current.filed_date:%d %b %Y}."
+    # CHANGED: the value is the latest reported one, which can come from a later
+    # 10-K (last year's column), so don't claim it is from this year's 10-K.
+    text += (
+        " Source: XBRL data, latest figure as reported in the 10-K"
+        f" filed {current.filed_date:%d %b %Y}."
+    )
     return text
 
 
@@ -177,7 +183,9 @@ def facts_from_values(
             label = LABELS.get(metric, metric)
 
             if not series:
-                facts.append(Fact(ticker, metric, 0, f"{ticker} {label}: no data available."))
+                # CHANGED: mark it as "no data"
+                text = f"{ticker} {label}: no data available."
+                facts.append(Fact(ticker, metric, 0, text, available=False))
                 continue
 
             years = plan.fiscal_years
@@ -188,7 +196,8 @@ def facts_from_values(
                 if year not in series:
                     latest = max(series)
                     text = f"{ticker} {label}: no data for FY{year} (latest available is FY{latest})."
-                    facts.append(Fact(ticker, metric, year, text))
+                    # CHANGED: mark it as "no data"
+                    facts.append(Fact(ticker, metric, year, text, available=False))
                     continue
                 facts.append(Fact(ticker, metric, year, describe_fact(ticker, metric, year, series)))
     return facts

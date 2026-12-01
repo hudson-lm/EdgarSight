@@ -83,3 +83,13 @@ def test_facts_without_text_sources_still_get_an_answer():
     answer = answer_question(None, None, llm, "NVDA revenue?", search_fn=fake_search([]), facts=facts)
     assert answer.found
     assert answer.cited_facts == [1]
+
+def test_not_found_answer_keeps_the_missing_data_note():
+    from finrag.router.facts import Fact
+
+    note = "TSLA revenue: no data for FY2030 (latest available is FY2025)."
+    facts = [Fact("TSLA", "revenue", 2030, note, available=False)]
+    llm = FakeLLM(NOT_FOUND)
+    answer = answer_question(None, None, llm, "TSLA revenue FY2030?", search_fn=fake_search([]), facts=facts)
+    assert not answer.found
+    assert answer.text == NOT_FOUND + " " + note
