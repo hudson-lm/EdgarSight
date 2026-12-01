@@ -265,3 +265,21 @@ CREATE INDEX IF NOT EXISTS idx_chunks_embedding
 -- GIN: an index for fast keyword search on the tsvector column.
 CREATE INDEX IF NOT EXISTS idx_chunks_tsv
     ON chunks USING gin (tsv);
+
+
+-- ============================================================================
+-- Phase 3c: Embedding map (2D coordinates for the dashboard)
+-- Filled by:  python -m finrag.viz.build_map
+-- ============================================================================
+
+-- ---- Tables ----
+
+-- Every chunk's 384-number embedding squeezed down to 2 numbers (x, y) with
+-- UMAP, so it can be drawn as a dot. Only for pictures: search always uses the
+-- full embedding. Rebuilt from scratch each time build_map runs.
+CREATE TABLE IF NOT EXISTS chunk_map (
+    chunk_id    BIGINT PRIMARY KEY REFERENCES chunks (id) ON DELETE CASCADE,
+    x           REAL NOT NULL,
+    y           REAL NOT NULL,
+    built_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);

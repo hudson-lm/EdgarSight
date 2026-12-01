@@ -1,0 +1,185 @@
+"""Read a question and work out what it asks for: which companies, which years, which numbers.
+
+No AI involved: plain word matching. That makes it fast, predictable and easy
+to test, which matters because everything after this step depends on it.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+
+from finrag.search.filters import SearchFilters
+
+# Names people use that are not in the SEC company name.
+EXTRA_ALIASES = {
+    "google": "GOOGL",
+    "facebook": "META",
+}
+
+# Phrase -> concept. Longer phrases come first, so "earnings per share" is
+# matched before "earnings", and "gross profit" before "profit".
+METRIC_PHRASES = [
+    ("earnings per share", "eps_diluted"),
+    ("eps", "eps_diluted"),
+    ("free cash flow", "free_cash_flow"),
+    ("fcf", "free_cash_flow"),
+    ("operating cash flow", "operating_cash_flow"),
+    ("cash flow from operations", "operating_cash_flow"),
+    ("gross margin", "gross_margin"),
+    ("operating margin", "operating_margin"),
+    ("net margin", "net_margin"),
+    ("profit margin", "net_margin"),
+    ("gross profit", "gross_profit"),
+    ("operating income", "operating_income"),
+    ("net income", "net_income"),
+    ("profit", "net_income"),
+    ("earnings", "net_income"),
+    ("research and development", "rnd_expense"),
+    ("r&d", "rnd_expense"),
+    ("capital expenditure", "capex"),
+    ("capex", "capex"),
+    ("total assets", "total_assets"),
+    ("total liabilities", "total_liabilities"),
+    ("shareholders' equity", "stockholders_equity"),
+    ("stockholders' equity", "stockholders_equity"),
+    ("revenue", "revenue"),
+    ("sales", "revenue"),
+]
+
+GROWTH_WORDS = {
+    "growth", "grow", "grew", "increase", "increased", "decrease", "decreased",
+    "decline", "declined", "change", "changed", "yoy", "compared",
+}
+
+FY_SHORT = re.compile(r"\bfy\s?'?(\d{2}|\d{4})\b", re.IGNORECASE)        # FY2025, FY 25, FY'25
+FISCAL_YEAR = re.compile(r"\bfiscal\s+(?:year\s+)?(\d{4})\b", re.IGNORECASE)  # fiscal year 2025
+PLAIN_YEAR = re.compile(r"\b(20\d{2})\b")                                  # 2025
+
+
+@dataclass(frozen=True)
+class QueryPlan:
+    tickers: list[str] = field(default_factory=list)
+    fiscal_years: list[int] = field(default_factory=list)
+    metrics: list[str] = field(default_factory=list)
+    wants_growth: bool = False
+
+    @property
+    def is_number_question(self) -> bool:
+        return bool(self.tickers) and bool(self.metrics)
+
+    def describe(self) -> str:
+        parts = []
+        parts.append("companies: " + (", ".join(self.tickers) or "any"))
+        years = []
+        for year in self.fiscal_years:
+            years.append(f"FY{year}")
+        parts.append("years: " + (", ".join(years) or "any"))
+        if self.metrics:
+            parts.append("numbers: " + ", ".join(self.metrics))
+        if self.wants_growth:
+            parts.append("with growth")
+        return "; ".join(parts)
+
+
+def company_aliases(companies: dict[str, str]) -> dict[str, str]:
+    """Map lowercase words to tickers: "nvda" and "nvidia" -> "NVDA".
+
+    companies is {ticker: SEC name}, e.g. {"AMZN": "AMAZON COM INC"}.
+    """
+    aliases = {}
+    for ticker, name in companies.items():
+        aliases[ticker.lower()] = ticker
+        first_word = name.split()[0].lower().strip(",.")
+        first_word = first_word.removesuffix(".com")   # "amazon.com" -> "amazon"
+        aliases[first_word] = ticker
+    for alias, ticker in EXTRA_ALIASES.items():
+        if ticker in companies:
+            aliases[alias] = ticker
+    return aliases
+
+
+def find_tickers(question: str, companies: dict[str, str]) -> list[str]:
+    aliases = company_aliases(companies)
+    found = []
+    # "NVDA's" becomes the words "nvda" and "s", so possessives still match.
+    for word in re.findall(r"[a-z0-9]+", question.lower()):
+        ticker = aliases.get(word)
+        if ticker and ticker not in found:
+            found.append(ticker)
+    return found
+
+
+def find_fiscal_years(question: str) -> list[int]:
+    years = set()
+    for match in FY_SHORT.finditer(question):
+        value = int(match.group(1))
+        if value < 100:
+            value += 2000          # FY25 -> 2025
+        years.add(value)
+    for match in FISCAL_YEAR.finditer(question):
+        years.add(int(match.group(1)))
+    for match in PLAIN_YEAR.finditer(question):
+        years.add(int(match.group(1)))
+    return sorted(years)
+
+
+def find_metrics(question: str) -> list[str]:
+    text = question.lower()
+    found = []
+    for phrase, concept in METRIC_PHRASES:
+        pattern = re.compile(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])")
+        if pattern.search(text):
+            if concept not in found:
+                found.append(concept)
+            # Blank out the phrase, so "earnings" inside "earnings per share"
+            # is not matched a second time as net income.
+            text = pattern.sub(" ", text)
+    return found
+
+
+def wants_growth(question: str) -> bool:
+    words = set(re.findall(r"[a-z]+", question.lower()))
+    if "year over year" in question.lower():
+        return True
+    return bool(words & GROWTH_WORDS)
+
+
+def plan_question(question: str, companies: dict[str, str]) -> QueryPlan:
+    return QueryPlan(
+        tickers=find_tickers(question, companies),
+        fiscal_years=find_fiscal_years(question),
+        metrics=find_metrics(question),
+        wants_growth=wants_growth(question),
+    )
+
+
+def filters_from_plan(plan: QueryPlan, given: SearchFilters) -> SearchFilters:
+    """Search filters for the text part of the answer.
+
+    Filters typed on the command line always win. Otherwise the plan's companies
+    are used, and a fiscal year becomes a filing-date window: a company files its
+    annual report within a few months after the year ends, which (with our
+    convention that FY2025 is the year ending in 2025) means between January of
+    that year and March of the next.
+    """
+    tickers = given.tickers or plan.tickers
+    filed_from = given.filed_from
+    filed_to = given.filed_to
+
+    if not filed_from and not filed_to and plan.fiscal_years:
+        filed_from = date(min(plan.fiscal_years), 1, 1)
+        filed_to = date(max(plan.fiscal_years) + 1, 3, 31)
+
+    sections = given.sections
+    if not sections and plan.is_number_question:
+        # The explanation of the numbers lives in MD&A.
+        sections = ["Management's Discussion and Analysis"]
+
+    return SearchFilters(
+        tickers=tickers,
+        forms=given.forms,
+        sections=sections,
+        filed_from=filed_from,
+        filed_to=filed_to,
+    )

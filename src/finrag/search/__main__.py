@@ -17,6 +17,7 @@ from finrag.db.connection import connect
 from finrag.embeddings import Embedder
 from finrag.search.filters import SearchFilters
 from finrag.search.retrieval import search
+from finrag.search.snippets import snippet
 
 PREVIEW_CHARS = 400
 
@@ -61,7 +62,7 @@ def main(argv: list[str] | None = None) -> None:
 
         print(f"\n[{number}] {result.citation}")
         print(f"    score {result.score:.4f}  (found by: {', '.join(found_by)})")
-        preview = result.text[:PREVIEW_CHARS].replace("\n", " ")
+        preview = snippet(result.text, args.query, width=PREVIEW_CHARS)
         print(textwrap.indent(textwrap.fill(preview, width=100), "    "))
 
 
