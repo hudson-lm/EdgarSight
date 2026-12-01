@@ -33,6 +33,7 @@ class Answer:
     warnings: list[str] = field(default_factory=list)
     facts: list[Fact] = field(default_factory=list)
     cited_facts: list[int] = field(default_factory=list)
+    invalid_facts: list[int] = field(default_factory=list)
     unverified_numbers: list[str] = field(default_factory=list)
 
 
@@ -108,5 +109,6 @@ def answer_question(
         warnings=warnings,
         facts=facts,
         cited_facts=check.cited_facts,
+        invalid_facts=check.invalid_facts,
         unverified_numbers=unverified,
     )

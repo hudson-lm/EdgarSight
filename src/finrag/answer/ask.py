@@ -1,6 +1,6 @@
 """The full question flow: plan the question, get exact figures, then answer.
 
-Used by the command-line tool now and by the chat page later.
+Used by the command-line tool, the evaluation and (later) the chat page.
 """
 from __future__ import annotations
 
@@ -23,17 +23,16 @@ def load_companies(conn: psycopg.Connection) -> dict[str, str]:
     return companies
 
 
-def ask(
+def plan_and_filters(
     conn: psycopg.Connection,
-    embedder: Embedder,
-    llm: LLMClient,
     question: str,
+    companies: dict[str, str],
     given_filters: SearchFilters | None = None,
-) -> tuple[QueryPlan, Answer]:
+) -> tuple[QueryPlan, SearchFilters]:
+    """Understand the question and turn it into search filters (no LLM, no search yet)."""
     if given_filters is None:
         given_filters = SearchFilters()
 
-    companies = load_companies(conn)
     plan = plan_question(question, companies)
 
     year_filings = []
@@ -43,6 +42,18 @@ def ask(
         year_filings = fiscal_year_filings(conn, tickers, plan.fiscal_years)
 
     filters = filters_from_plan(plan, given_filters, year_filings)
+    return plan, filters
+
+
+def ask(
+    conn: psycopg.Connection,
+    embedder: Embedder,
+    llm: LLMClient,
+    question: str,
+    given_filters: SearchFilters | None = None,
+) -> tuple[QueryPlan, Answer]:
+    companies = load_companies(conn)
+    plan, filters = plan_and_filters(conn, question, companies, given_filters)
     facts = build_facts(conn, plan)
 
     answer = answer_question(
