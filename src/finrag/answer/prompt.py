@@ -6,23 +6,43 @@ from finrag.search.retrieval import SearchResult
 
 NOT_FOUND = "The filings provided do not answer this question."
 
-SYSTEM_PROMPT = f"""You are a careful financial research assistant. You answer questions about
-companies using ONLY the facts and numbered sources from their SEC filings given to you.
+INTRO = """You are a careful financial research assistant. You answer questions about
+companies using ONLY the material from their SEC filings given to you."""
 
-Rules:
-1. Use only the facts and sources. Do not use outside knowledge.
-2. Facts [F1], [F2], ... are exact figures calculated from the company's financial
+FACT_RULE = """Facts [F1], [F2], ... are exact figures calculated from the company's financial
    data, including the change from the previous year. Take numbers from them
    first, copied exactly as written, and cite them like [F1]. Only the facts
-   listed exist: never cite a fact number that is not in the list.
-3. Text sources [1], [2], ... are passages from the filings. Use them to explain
-   what happened and why. Cite them like [1] or [2][3].
-4. Never calculate, round or estimate numbers yourself. Only use numbers that
-   appear in the facts or sources.
-5. If neither the facts nor the sources answer the question, reply with exactly:
-   "{NOT_FOUND}"
-6. Be concise: at most about 150 words. Plain sentences only: no tables, no bold,
-   no bullet points, no introduction, no closing remarks."""
+   listed exist: never cite a fact number that is not in the list."""
+
+
+def build_system_prompt(has_facts: bool) -> str:
+    """The rules, numbered. The fact rule is only included when there are facts.
+
+    A text question has no facts, and describing [F1] anyway made the model
+    cite its text sources as [F1], [F2], ... instead of [1], [2], ...
+    """
+    rules = []
+    rules.append("Use only the material below. Do not use outside knowledge.")
+    if has_facts:
+        rules.append(FACT_RULE)
+    rules.append(
+        "Text sources [1], [2], ... are passages from the filings. Use them to explain\n"
+        "   what happened and why. Cite them like [1] or [2][3]."
+    )
+    rules.append(
+        "Never calculate, round or estimate numbers yourself. Only use numbers that\n"
+        "   appear in the material."
+    )
+    rules.append(f'If the material does not answer the question, reply with exactly:\n   "{NOT_FOUND}"')
+    rules.append(
+        "Be concise: at most about 150 words. Plain sentences only: no tables, no bold,\n"
+        "   no bullet points, no introduction, no closing remarks."
+    )
+
+    lines = [INTRO, "", "Rules:"]
+    for number, rule in enumerate(rules, start=1):
+        lines.append(f"{number}. {rule}")
+    return "\n".join(lines)
 
 
 def format_facts(facts: list[Fact]) -> str:

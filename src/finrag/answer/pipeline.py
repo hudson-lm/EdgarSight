@@ -9,7 +9,7 @@ import psycopg
 from finrag.answer.citations import check_citations
 from finrag.answer.dedupe import remove_near_duplicates
 from finrag.answer.numbers import unverified_numbers, fix_dollar_percent
-from finrag.answer.prompt import NOT_FOUND, SYSTEM_PROMPT, build_user_prompt
+from finrag.answer.prompt import NOT_FOUND, build_system_prompt, build_user_prompt
 from finrag.embeddings import Embedder
 from finrag.llm.base import LLMClient
 from finrag.router.facts import Fact
@@ -65,7 +65,8 @@ def answer_question(
             warnings=["Search found no matching passages. Try fewer filters."],
         )
 
-    text = llm.complete(SYSTEM_PROMPT, build_user_prompt(question, sources, facts))
+    system_prompt = build_system_prompt(has_facts=bool(facts))
+    text = llm.complete(system_prompt, build_user_prompt(question, sources, facts))
     text = fix_dollar_percent(text)
     check = check_citations(text, len(sources), len(facts))
     found = NOT_FOUND.lower() not in text.lower()

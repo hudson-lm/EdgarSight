@@ -206,6 +206,8 @@ def facts_from_values(
                 years = [max(series)]   # no year asked: use the latest
 
             for year in years:
+                if year + 1 in years and year + 1 in series and year in series:
+                    continue
                 if year not in series:
                     latest = max(series)
                     text = f"{ticker} {label}: no data for FY{year} (latest available is FY{latest})."
