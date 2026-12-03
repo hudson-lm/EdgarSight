@@ -14,7 +14,7 @@ from finrag.evaluation.scoring import (
     hit_at_k, is_relevant, precision_at_k, reciprocal_rank, score_answer, score_plan,
 )
 from finrag.llm.base import LLMClient, LLMError
-from finrag.router.plan import QueryPlan, plan_question
+from finrag.router.plan import QueryPlan, plan_question, search_text
 from finrag.search.balanced import balanced_search
 from finrag.search.filters import SearchFilters
 from finrag.search.retrieval import SearchResult, search
@@ -125,8 +125,9 @@ def run_retrieval(
             )
             rows.append(retrieval_row(question, mode, top_sources(results)))
 
-        _, filters = plan_and_filters(conn, question.question, companies)
-        results = balanced_search(conn, embedder, question.question, filters, limit=SEARCH_LIMIT)
+        plan, filters = plan_and_filters(conn, question.question, companies)
+        query = search_text(question.question, plan, companies)
+        results = balanced_search(conn, embedder, query, filters, limit=SEARCH_LIMIT)
         rows.append(retrieval_row(question, ROUTED, top_sources(results)))
     return rows
 

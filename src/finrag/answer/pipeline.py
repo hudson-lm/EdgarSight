@@ -45,6 +45,7 @@ def answer_question(
     filters: SearchFilters | None = None,
     search_fn=search,
     facts: list[Fact] | None = None,
+    search_query: str | None = None,
 ) -> Answer:
     """search_fn can be replaced in tests, so they don't need a database.
 
@@ -55,7 +56,9 @@ def answer_question(
         facts = []
     started = time.monotonic()
 
-    results = search_fn(conn, embedder, question, filters, limit=SEARCH_LIMIT)
+    if search_query is None:
+        search_query = question   # search_query: what is searched; question: what the LLM answers
+    results = search_fn(conn, embedder, search_query, filters, limit=SEARCH_LIMIT)
     sources = remove_near_duplicates(results)[:MAX_SOURCES]
 
     if not sources and not facts:

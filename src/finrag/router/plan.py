@@ -160,6 +160,31 @@ def wants_growth(question: str) -> bool:
         return True
     return bool(words & GROWTH_WORDS)
 
+def search_text(question: str, plan: QueryPlan, companies: dict[str, str]) -> str:
+    """The question without the company names that the filters already cover.
+
+    Postgres keyword ranking does not know which words are rare. In
+    "nvidia vera rubin", "nvidia" appears in thousands of NVIDIA chunks and
+    drowns out "rubin". Once the search is filtered to NVDA, the name adds
+    nothing, so it is dropped. The LLM still sees the full question.
+    """
+    if not plan.tickers:
+        return question
+
+    aliases = company_aliases(companies)
+    kept = []
+    for word in question.split():
+        core = word.lower()
+        core = core.removesuffix("'s").removesuffix("\u2019s")   # NVIDIA's -> nvidia
+        core = re.sub(r"[^a-z0-9]", "", core)                    # strip punctuation
+        if aliases.get(core) in plan.tickers:
+            continue
+        kept.append(word)
+
+    if not kept:
+        return question   # the question was only a company name
+    return " ".join(kept)
+
 
 def plan_question(question: str, companies: dict[str, str]) -> QueryPlan:
     return QueryPlan(

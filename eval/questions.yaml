@@ -170,6 +170,14 @@
     tickers: [NVDA]
     keywords: ["Rubin"]
 
+- id: nvda-vera-rubin-short
+  kind: text
+  question: "nvidia vera rubin"
+  expect: {tickers: [NVDA]}
+  relevant:
+    tickers: [NVDA]
+    keywords: ["Rubin"]
+
 # ---------- refusal questions ----------
 
 - id: tsla-revenue-fy2030

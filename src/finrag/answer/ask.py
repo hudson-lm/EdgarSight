@@ -11,7 +11,7 @@ from finrag.embeddings import Embedder
 from finrag.llm.base import LLMClient
 from finrag.router.facts import build_facts
 from finrag.router.filings import fiscal_year_filings
-from finrag.router.plan import QueryPlan, filters_from_plan, plan_question
+from finrag.router.plan import QueryPlan, filters_from_plan, plan_question, search_text
 from finrag.search.balanced import balanced_search
 from finrag.search.filters import SearchFilters
 
@@ -55,8 +55,10 @@ def ask(
     companies = load_companies(conn)
     plan, filters = plan_and_filters(conn, question, companies, given_filters)
     facts = build_facts(conn, plan)
+    query = search_text(question, plan, companies)
 
     answer = answer_question(
-        conn, embedder, llm, question, filters, search_fn=balanced_search, facts=facts
+        conn, embedder, llm, question, filters,
+        search_fn=balanced_search, facts=facts, search_query=query,
     )
     return plan, answer
