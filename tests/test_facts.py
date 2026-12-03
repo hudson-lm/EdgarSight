@@ -24,7 +24,7 @@ def test_revenue_fact_with_growth():
     assert "FY2025" in fact.text
     assert "$130.50 billion" in fact.text
     assert "FY2024: $60.92 billion" in fact.text
-    assert "Change: +114.2%" in fact.text
+    assert "Change: +$69.58 billion (+114.2%)" in fact.text
 
 
 def test_margin_is_calculated_and_change_in_points():
@@ -45,3 +45,10 @@ def test_missing_year_is_reported_not_invented():
     fact = facts_from_values(VALUES, plan)[0]
     assert fact.text == "NVDA revenue: no data for FY2030 (latest available is FY2025)."
     assert not fact.available
+
+
+def test_consecutive_years_are_not_repeated():
+    plan = QueryPlan(tickers=["NVDA"], fiscal_years=[2024, 2025], metrics=["revenue"])
+    facts = facts_from_values(VALUES, plan)
+    assert len(facts) == 1                       # FY2025 already shows FY2024
+    assert "FY2024: $60.92 billion" in facts[0].text

@@ -1,6 +1,6 @@
 """The full question flow: plan the question, get exact figures, then answer.
 
-Used by the command-line tool now and by the chat page later.
+Used by the command-line tool, the evaluation and (later) the chat page.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from finrag.embeddings import Embedder
 from finrag.llm.base import LLMClient
 from finrag.router.facts import build_facts
 from finrag.router.filings import fiscal_year_filings
-from finrag.router.plan import QueryPlan, filters_from_plan, plan_question
+from finrag.router.plan import QueryPlan, filters_from_plan, plan_question, search_text
 from finrag.search.balanced import balanced_search
 from finrag.search.filters import SearchFilters
 
@@ -23,17 +23,16 @@ def load_companies(conn: psycopg.Connection) -> dict[str, str]:
     return companies
 
 
-def ask(
+def plan_and_filters(
     conn: psycopg.Connection,
-    embedder: Embedder,
-    llm: LLMClient,
     question: str,
+    companies: dict[str, str],
     given_filters: SearchFilters | None = None,
-) -> tuple[QueryPlan, Answer]:
+) -> tuple[QueryPlan, SearchFilters]:
+    """Understand the question and turn it into search filters (no LLM, no search yet)."""
     if given_filters is None:
         given_filters = SearchFilters()
 
-    companies = load_companies(conn)
     plan = plan_question(question, companies)
 
     year_filings = []
@@ -43,9 +42,23 @@ def ask(
         year_filings = fiscal_year_filings(conn, tickers, plan.fiscal_years)
 
     filters = filters_from_plan(plan, given_filters, year_filings)
+    return plan, filters
+
+
+def ask(
+    conn: psycopg.Connection,
+    embedder: Embedder,
+    llm: LLMClient,
+    question: str,
+    given_filters: SearchFilters | None = None,
+) -> tuple[QueryPlan, Answer]:
+    companies = load_companies(conn)
+    plan, filters = plan_and_filters(conn, question, companies, given_filters)
     facts = build_facts(conn, plan)
+    query = search_text(question, plan, companies)
 
     answer = answer_question(
-        conn, embedder, llm, question, filters, search_fn=balanced_search, facts=facts
+        conn, embedder, llm, question, filters,
+        search_fn=balanced_search, facts=facts, search_query=query,
     )
     return plan, answer

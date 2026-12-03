@@ -283,3 +283,45 @@ CREATE TABLE IF NOT EXISTS chunk_map (
     y           REAL NOT NULL,
     built_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ============================================================================
+-- Phase 6a: Stock prices (for the event study)
+-- Filled by:  python -m finrag.prices
+-- ============================================================================
+
+-- ---- Tables ----
+
+-- One row per ticker per trading day, from Yahoo Finance. SPY is stored too,
+-- as the market benchmark, so ticker is not a foreign key to companies.
+-- adj_close is adjusted for splits and dividends: returns use it.
+CREATE TABLE IF NOT EXISTS stock_prices (
+    ticker      TEXT NOT NULL,
+    trade_date  DATE NOT NULL,
+    open        DOUBLE PRECISION NOT NULL,
+    high        DOUBLE PRECISION NOT NULL,
+    low         DOUBLE PRECISION NOT NULL,
+    close       DOUBLE PRECISION NOT NULL,
+    adj_close   DOUBLE PRECISION NOT NULL,
+    volume      BIGINT NOT NULL,
+    loaded_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, trade_date)
+);
+
+-- ---- Views ----
+
+-- Daily return: today's adjusted close divided by the previous trading day's,
+-- minus 1. LAG looks one row back within the same ticker, ordered by date.
+-- The first day of each ticker has no previous day, so its return is NULL.
+CREATE OR REPLACE VIEW daily_returns AS
+SELECT
+    ticker,
+    trade_date,
+    adj_close,
+    adj_close / LAG(adj_close) OVER (PARTITION BY ticker ORDER BY trade_date) - 1 AS ret
+FROM stock_prices;
+
+-- Trading days = the days the benchmark traded. Used to count "day 0, +1, +2".
+CREATE OR REPLACE VIEW trading_days AS
+SELECT trade_date
+FROM stock_prices
+WHERE ticker = 'SPY';

@@ -52,6 +52,9 @@ GROWTH_WORDS = {
     "decline", "declined", "change", "changed", "yoy", "compared",
 }
 
+AMBIGUOUS_PHRASES = {"sales", "profit", "earnings"}
+FIGURE_PHRASES = ["how much", "how many", "what was", "what were"]
+
 FY_SHORT = re.compile(r"\bfy\s?'?(\d{2}|\d{4})\b", re.IGNORECASE)        # FY2025, FY 25, FY'25
 FISCAL_YEAR = re.compile(r"\bfiscal\s+(?:year\s+)?(\d{4})\b", re.IGNORECASE)  # fiscal year 2025
 PLAIN_YEAR = re.compile(r"\b(20\d{2})\b")                                  # 2025
@@ -123,11 +126,24 @@ def find_fiscal_years(question: str) -> list[int]:
         years.add(int(match.group(1)))
     return sorted(years)
 
+def asks_for_a_figure(question: str) -> bool:
+    if find_fiscal_years(question):
+        return True
+    if wants_growth(question):
+        return True
+    text = question.lower()
+    for phrase in FIGURE_PHRASES:
+        if phrase in text:
+            return True
+    return False
 
 def find_metrics(question: str) -> list[str]:
     text = question.lower()
+    figure_wanted = asks_for_a_figure(question)
     found = []
     for phrase, concept in METRIC_PHRASES:
+        if phrase in AMBIGUOUS_PHRASES and not figure_wanted:
+            continue   # "sales to China" is not a revenue question
         pattern = re.compile(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])")
         if pattern.search(text):
             if concept not in found:
@@ -143,6 +159,31 @@ def wants_growth(question: str) -> bool:
     if "year over year" in question.lower():
         return True
     return bool(words & GROWTH_WORDS)
+
+def search_text(question: str, plan: QueryPlan, companies: dict[str, str]) -> str:
+    """The question without the company names that the filters already cover.
+
+    Postgres keyword ranking does not know which words are rare. In
+    "nvidia vera rubin", "nvidia" appears in thousands of NVIDIA chunks and
+    drowns out "rubin". Once the search is filtered to NVDA, the name adds
+    nothing, so it is dropped. The LLM still sees the full question.
+    """
+    if not plan.tickers:
+        return question
+
+    aliases = company_aliases(companies)
+    kept = []
+    for word in question.split():
+        core = word.lower()
+        core = core.removesuffix("'s").removesuffix("\u2019s")   # NVIDIA's -> nvidia
+        core = re.sub(r"[^a-z0-9]", "", core)                    # strip punctuation
+        if aliases.get(core) in plan.tickers:
+            continue
+        kept.append(word)
+
+    if not kept:
+        return question   # the question was only a company name
+    return " ".join(kept)
 
 
 def plan_question(question: str, companies: dict[str, str]) -> QueryPlan:

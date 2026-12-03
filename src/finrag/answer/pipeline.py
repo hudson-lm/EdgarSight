@@ -9,7 +9,7 @@ import psycopg
 from finrag.answer.citations import check_citations
 from finrag.answer.dedupe import remove_near_duplicates
 from finrag.answer.numbers import unverified_numbers, fix_dollar_percent
-from finrag.answer.prompt import NOT_FOUND, SYSTEM_PROMPT, build_user_prompt
+from finrag.answer.prompt import NOT_FOUND, build_system_prompt, build_user_prompt
 from finrag.embeddings import Embedder
 from finrag.llm.base import LLMClient
 from finrag.router.facts import Fact
@@ -33,6 +33,7 @@ class Answer:
     warnings: list[str] = field(default_factory=list)
     facts: list[Fact] = field(default_factory=list)
     cited_facts: list[int] = field(default_factory=list)
+    invalid_facts: list[int] = field(default_factory=list)
     unverified_numbers: list[str] = field(default_factory=list)
 
 
@@ -44,6 +45,7 @@ def answer_question(
     filters: SearchFilters | None = None,
     search_fn=search,
     facts: list[Fact] | None = None,
+    search_query: str | None = None,
 ) -> Answer:
     """search_fn can be replaced in tests, so they don't need a database.
 
@@ -54,7 +56,9 @@ def answer_question(
         facts = []
     started = time.monotonic()
 
-    results = search_fn(conn, embedder, question, filters, limit=SEARCH_LIMIT)
+    if search_query is None:
+        search_query = question   # search_query: what is searched; question: what the LLM answers
+    results = search_fn(conn, embedder, search_query, filters, limit=SEARCH_LIMIT)
     sources = remove_near_duplicates(results)[:MAX_SOURCES]
 
     if not sources and not facts:
@@ -64,7 +68,8 @@ def answer_question(
             warnings=["Search found no matching passages. Try fewer filters."],
         )
 
-    text = llm.complete(SYSTEM_PROMPT, build_user_prompt(question, sources, facts))
+    system_prompt = build_system_prompt(has_facts=bool(facts))
+    text = llm.complete(system_prompt, build_user_prompt(question, sources, facts))
     text = fix_dollar_percent(text)
     check = check_citations(text, len(sources), len(facts))
     found = NOT_FOUND.lower() not in text.lower()
@@ -108,5 +113,6 @@ def answer_question(
         warnings=warnings,
         facts=facts,
         cited_facts=check.cited_facts,
+        invalid_facts=check.invalid_facts,
         unverified_numbers=unverified,
     )

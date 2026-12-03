@@ -142,13 +142,26 @@ def format_value(metric: str, value: float) -> str:
 
 
 def format_change(metric: str, current: float, previous: float) -> str:
+    """The change in both forms people ask for: "+$69.58 billion (+114.2%)".
+
+    Giving the amount as well as the percentage means the LLM never has to
+    subtract two numbers itself (small models get that wrong).
+    """
     if metric in PERCENT_METRICS:
         points = (current - previous) * 100
         return f"{points:+.1f} percentage points"
+
+    difference = current - previous
+    if difference >= 0:
+        sign = "+"
+    else:
+        sign = "-"
+    amount = sign + format_value(metric, abs(difference))
+
     if previous <= 0:
-        return "not meaningful (previous year was zero or negative)"
-    change = (current / previous - 1) * 100
-    return f"{change:+.1f}%"
+        return f"{amount} (percentage not meaningful, previous year was zero or negative)"
+    percent = (current / previous - 1) * 100
+    return f"{amount} ({percent:+.1f}%)"
 
 
 def describe_fact(ticker: str, metric: str, year: int, series: dict[int, YearValue]) -> str:
@@ -193,6 +206,8 @@ def facts_from_values(
                 years = [max(series)]   # no year asked: use the latest
 
             for year in years:
+                if year + 1 in years and year + 1 in series and year in series:
+                    continue
                 if year not in series:
                     latest = max(series)
                     text = f"{ticker} {label}: no data for FY{year} (latest available is FY{latest})."

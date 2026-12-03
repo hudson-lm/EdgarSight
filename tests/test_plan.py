@@ -64,3 +64,14 @@ def test_year_filings_replace_the_date_window():
     assert filters.accessions == ["acc-10q-1", "acc-10k"]
     assert filters.filed_from is None
     assert filters.filed_to is None
+
+def test_sales_in_a_text_question_is_not_revenue():
+    plan = plan_question("How does NVIDIA describe US export restrictions on sales to China?", COMPANIES)
+    assert plan.metrics == []
+    assert not plan.is_number_question
+
+
+def test_sales_still_counts_when_a_figure_is_asked():
+    assert plan_question("Apple sales in 2024", COMPANIES).metrics == ["revenue"]
+    assert plan_question("What were Amazon's sales?", COMPANIES).metrics == ["revenue"]
+    assert plan_question("Did Meta's profit grow?", COMPANIES).metrics == ["net_income"]
