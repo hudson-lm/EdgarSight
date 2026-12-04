@@ -34,6 +34,7 @@ SLICES = [
 ]
 WINDOWS = ["[0,+1]", "[0,+5]", "[0,+20]", "[0,+60]"]
 SCORE = "new_share"
+RELATIVE = "new_share_vs_company"
 
 
 @dataclass(frozen=True)
@@ -91,10 +92,17 @@ def bootstrap_difference(low: np.ndarray, high: np.ndarray, n_boot: int = 5000, 
     differences = high_means - low_means
     return float(np.percentile(differences, 2.5)), float(np.percentile(differences, 97.5))
 
+def relative_to_company(frame: pd.DataFrame) -> pd.DataFrame:
+    """Add RELATIVE: new_share minus the median new_share of the same ticker."""
+    result = frame.copy()
+    company_median = result.groupby("ticker")[SCORE].transform("median")
+    result[RELATIVE] = result[SCORE] - company_median
+    return result
 
-def compare_groups(frame: pd.DataFrame, window: str) -> Comparison:
-    rows = frame.dropna(subset=[window, SCORE])
-    low, high = split_halves(rows, SCORE)
+
+def compare_groups(frame: pd.DataFrame, window: str, score: str = SCORE) -> Comparison:
+    rows = frame.dropna(subset=[window, score])
+    low, high = split_halves(rows, score)
     low_cars = low[window].to_numpy(dtype=float)
     high_cars = high[window].to_numpy(dtype=float)
     ci_low, ci_high = bootstrap_difference(low_cars, high_cars)
@@ -109,7 +117,7 @@ def compare_groups(frame: pd.DataFrame, window: str) -> Comparison:
         t=welch_t(low_cars, high_cars),
         ci_low=ci_low,
         ci_high=ci_high,
-        rank_corr=spearman(rows[SCORE], rows[window]),
+        rank_corr=spearman(rows[score], rows[window]),
     )
 
 
@@ -150,17 +158,22 @@ def main() -> None:
     joined = join(study, changes)
 
     print("Low / high change = lower / upper half of filings by share of new sentences.")
-    print("Difference = high minus low. Rank corr = Spearman correlation of new share and CAR.\n")
+    print("Difference = high minus low. Rank corr = Spearman correlation of the score and CAR.")
+    print("Across companies: raw share of new sentences.")
+    print("Within company:   share of new sentences minus that company's median, so each")
+    print("                  filing is compared with its own company's usual level.\n")
 
     for model, label in [("market", "Market-adjusted"), ("beta", "Beta-adjusted")]:
         print(f"=== {label} CARs ===")
         for name, form, title in SLICES:
-            rows = slice_rows(joined, model, form, title)
+            rows = relative_to_company(slice_rows(joined, model, form, title))
             median = rows[SCORE].median()
             print(f"\n{name}: {rows['accession_number'].nunique()} filings, median new share {median:.1%}")
-            print("  window   low change      high change     difference     t     95% interval of difference   rank corr")
-            for window in WINDOWS:
-                print(format_comparison(window, compare_groups(rows, window)))
+            for score, score_label in [(SCORE, "across companies"), (RELATIVE, "within company")]:
+                print(f"  {score_label}")
+                print("  window   low change      high change     difference     t     95% interval of difference   rank corr")
+                for window in WINDOWS:
+                    print(format_comparison(window, compare_groups(rows, window, score)))
         print()
 
     path = get_settings().data_dir / "events" / "returns_by_change.csv"

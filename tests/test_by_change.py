@@ -62,3 +62,21 @@ def test_join_and_slice_keep_matching_filings_only():
     assert risk["accession_number"].tolist() == ["a"]
     mda = slice_rows(joined, "market", None, "Management's Discussion and Analysis")
     assert sorted(mda["accession_number"]) == ["a", "b"]
+
+def test_within_company_score_removes_company_style():
+    from finrag.events.by_change import RELATIVE, relative_to_company
+
+    rows = pd.DataFrame([
+        {"accession_number": "n1", "ticker": "NVDA", "new_share": 0.60},
+        {"accession_number": "n2", "ticker": "NVDA", "new_share": 0.70},
+        {"accession_number": "n3", "ticker": "NVDA", "new_share": 0.80},
+        {"accession_number": "a1", "ticker": "AMZN", "new_share": 0.10},
+        {"accession_number": "a2", "ticker": "AMZN", "new_share": 0.20},
+        {"accession_number": "a3", "ticker": "AMZN", "new_share": 0.30},
+    ])
+    result = relative_to_company(rows)
+    assert result[RELATIVE].tolist() == pytest.approx([-0.1, 0.0, 0.1, -0.1, 0.0, 0.1])
+
+    low, high = split_halves(result, RELATIVE)
+    assert set(low["ticker"]) == {"AMZN", "NVDA"}         # both companies in each half now
+    assert set(high["ticker"]) == {"AMZN", "NVDA"}
