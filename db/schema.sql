@@ -325,3 +325,34 @@ CREATE OR REPLACE VIEW trading_days AS
 SELECT trade_date
 FROM stock_prices
 WHERE ticker = 'SPY';
+
+-- ============================================================================
+-- Phase 6c: Filing changes (how much a section changed versus a year earlier)
+-- Filled by:  python -m finrag.changes
+-- ============================================================================
+
+-- ---- Tables ----
+
+-- One row per filing and section (Risk Factors, MD&A), compared with the same
+-- section of the same form about one year earlier. Numbers are ignored, so a
+-- change in figures alone does not count as a change in wording.
+CREATE TABLE IF NOT EXISTS section_changes (
+    accession_number    TEXT NOT NULL REFERENCES filings (accession_number) ON DELETE CASCADE,
+    previous_accession  TEXT NOT NULL REFERENCES filings (accession_number) ON DELETE CASCADE,
+    title               TEXT NOT NULL,
+    similarity          DOUBLE PRECISION NOT NULL,   -- cosine of word counts: 1 = same wording
+    change_score        DOUBLE PRECISION GENERATED ALWAYS AS (1 - similarity) STORED,
+    n_sentences         INTEGER NOT NULL,            -- sentences in the newer section
+    n_added             INTEGER NOT NULL,            -- sentences that are new
+    n_removed           INTEGER NOT NULL,            -- sentences that disappeared
+    added_sentences     TEXT[] NOT NULL,             -- the longest new sentences, for reading
+    removed_sentences   TEXT[] NOT NULL,
+    computed_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (accession_number, title)
+);
+
+-- Share of this year's sentences that are new: easier to read than the cosine
+-- score, which stays close to 0 because common words dominate it.
+-- ADD COLUMN IF NOT EXISTS, so it also works on a table created before this line.
+ALTER TABLE section_changes ADD COLUMN IF NOT EXISTS new_share DOUBLE PRECISION
+    GENERATED ALWAYS AS (n_added::double precision / NULLIF(n_sentences, 0)) STORED;
