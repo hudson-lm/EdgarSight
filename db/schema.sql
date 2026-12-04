@@ -350,3 +350,9 @@ CREATE TABLE IF NOT EXISTS section_changes (
     computed_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (accession_number, title)
 );
+
+-- Share of this year's sentences that are new: easier to read than the cosine
+-- score, which stays close to 0 because common words dominate it.
+-- ADD COLUMN IF NOT EXISTS, so it also works on a table created before this line.
+ALTER TABLE section_changes ADD COLUMN IF NOT EXISTS new_share DOUBLE PRECISION
+    GENERATED ALWAYS AS (n_added::double precision / NULLIF(n_sentences, 0)) STORED;

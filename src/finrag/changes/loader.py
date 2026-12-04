@@ -6,10 +6,11 @@ from dataclasses import dataclass
 import psycopg
 
 from finrag.changes.pairs import SectionText, find_previous
-from finrag.changes.text_diff import cosine_similarity, sentence_diff, word_counts
+from finrag.changes.text_diff import cosine_similarity, sentence_diff, split_sentences, word_counts
 
 SECTIONS = ["Risk Factors", "Management's Discussion and Analysis"]
 MAX_STORED_SENTENCES = 30   # per filing and direction, the longest ones
+MIN_SENTENCES = 10
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,11 @@ def longest(sentences: list[str], limit: int) -> list[str]:
 
 
 def compare(older: SectionText, newer: SectionText) -> Change | None:
+    """None when the pair can't be compared: empty text, or a short pointer section."""
+    if len(split_sentences(older.text)) < MIN_SENTENCES:
+        return None
+    if len(split_sentences(newer.text)) < MIN_SENTENCES:
+        return None
     similarity = cosine_similarity(word_counts(older.text), word_counts(newer.text))
     if similarity is None:
         return None
@@ -98,12 +104,19 @@ def save_changes(conn: psycopg.Connection, changes: list[Change]) -> None:
         )
 
 
-def build_changes(conn: psycopg.Connection) -> list[Change]:
+def build_changes(conn: psycopg.Connection) -> tuple[list[Change], int]:
+    """Compare every year-over-year pair. Returns (changes, number of pairs skipped)."""
     sections = load_sections(conn, SECTIONS)
     changes = []
+    skipped = 0
     for older, newer in find_previous(sections):
         change = compare(older, newer)
-        if change is not None:
-            changes.append(change)
+        if change is None:
+            skipped += 1
+            continue
+        changes.append(change)
+
+    # Rebuild from scratch, so pairs that are now skipped don't linger from an older run.
+    conn.execute("DELETE FROM section_changes")
     save_changes(conn, changes)
-    return changes
+    return changes, skipped
