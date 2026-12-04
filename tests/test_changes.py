@@ -64,3 +64,35 @@ def test_pairs_are_year_over_year_and_same_form_and_section():
     for older, newer in find_previous(sections):
         pairs.add((older.accession_number, newer.accession_number))
     assert pairs == {("q1-2024", "q1-2025"), ("k-2024", "k-2025")}   # Q1 with Q1, never Q2 with Q1
+
+
+def test_short_pointer_sections_are_skipped():
+    from finrag.changes.loader import compare
+
+    full = " ".join(f"Risk number {i} could adversely affect our business and results." for i in range(12))
+    pointer = "There have been no material changes to the risk factors in our Annual Report on Form 10-K."
+    older = SectionText("a", "TSLA", "10-Q", date(2022, 9, 30), "Risk Factors", full)
+    newer = SectionText("b", "TSLA", "10-Q", date(2023, 9, 30), "Risk Factors", pointer)
+    assert compare(older, newer) is None
+    assert compare(older, older) is not None
+
+
+def test_lightly_edited_sentence_is_not_new():
+    old = "Our products may be subject to export controls that limit sales to customers in China and other regions."
+    new = "Our products may be subject to new export controls that limit sales to customers in China and other countries."
+    diff = sentence_diff(old, new)
+    assert diff.added == []
+    assert diff.removed == []
+
+
+def test_page_headers_and_bullets_are_cleaned():
+    text = (
+        "These laws are evolving and involve matters central to our business, including: "
+        "\u2022Privacy laws such as the GDPR and the CCPA, which apply in many places. "
+        "Table of Contents | Alphabet Inc. \u2022Data protection laws passed by many states within the U.S."
+    )
+    sentences = split_sentences(text)
+    assert len(sentences) == 3
+    assert sentences[2] == "Data protection laws passed by many states within the U.S."
+    for sentence in sentences:
+        assert "Table of Contents" not in sentence
